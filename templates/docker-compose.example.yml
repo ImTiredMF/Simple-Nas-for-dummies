@@ -1,0 +1,76 @@
+# Reference Docker Compose template (anonymized)
+# Copy templates/.env.example -> .env and fill in your own values before running:
+#   docker compose -f templates/docker-compose.example.yml --env-file .env up -d
+
+services:
+  pihole:
+    container_name: pihole
+    image: pihole/pihole:latest
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-UTC}
+      FTLCONF_webserver_api_password: ${PIHOLE_PASSWORD}
+      # Move web UI off port 80 so CasaOS keeps port 80
+      FTLCONF_webserver_port: ${PIHOLE_WEB_PORT:-8090o}
+      # Allow LAN + Tailscale queries (never forward port 53 on your router!)
+      FTLCONF_dns_listeningMode: "all"
+    volumes:
+      - ${DATA_ROOT:-/DATA}/AppData/pihole/etc-pihole:/etc/pihole
+      - ${DATA_ROOT:-/DATA}/AppData/pihole/etc-dnsmasq.d:/etc/dnsmasq.d
+
+  tailscale:
+    container_name: tailscale
+    image: tailscale/tailscale:latest
+    hostname: ${TS_HOSTNAME:-my-nas}
+    network_mode: host
+    restart: unless-stopped
+    cap_add:
+      - NET_ADMIN
+      - SYS_MODULE
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    environment:
+      TS_AUTHKEY: ${TAILSCALE_AUTHKEY}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "false"
+    volumes:
+      - ${DATA_ROOT:-/DATA}/AppData/tailscale:/var/lib/tailscale
+
+  # Immich without Machine Learning (low-RAM friendly)
+  immich-server:
+    container_name: immich-server
+    image: ghcr.io/immich-app/immich-server:v3.0.1
+    restart: unless-stopped
+    ports:
+      - "2283:2283"
+    environment:
+      TZ: ${TZ:-UTC}
+      DB_HOSTNAME: immich-postgres
+      DB_USERNAME: ${DB_USERNAME:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_DATABASE_NAME: ${DB_DATABASE_NAME:-immich}
+      REDIS_HOSTNAME: immich-redis
+    volumes:
+      - ${IMMICH_UPLOAD_LOCATION:-/DATA/Gallery/immich}:/usr/src/app/upload
+      - /etc/localtime:/etc/localtime:ro
+    depends_on:
+      - immich-redis
+      - immich-postgres
+
+  immich-redis:
+    container_name: immich-redis
+    image: redis:6.2.20-alpine
+    restart: unless-stopped
+
+  immich-postgres:
+    container_name: immich-postgres
+    image: ghcr.io/immich-app/postgres:14-vectorchord0.3.0-pgvectors0.2.0
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_DATABASE_NAME:-immich}
+      POSTGRES_INITDB_ARGS: "--data-checksums"
+    volumes:
+      - ${DATA_ROOT:-/DATA}/AppData/immich/postgres:/var/lib/postgresql/data

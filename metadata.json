@@ -1,0 +1,5 @@
+{
+  "name": "Simple-Nas-for-dummies — Self-Hosted NAS & Network Services",
+  "description": "Interactive presentation showcasing a self-hosted NAS architecture with Ubuntu Server, Docker, CasaOS, Pi-hole v6 FTL, Tailscale WireGuard VPN, and Immich.",
+  "requestFramePermissions": []
+}
